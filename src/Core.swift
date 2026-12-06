@@ -254,9 +254,16 @@ struct Request: Identifiable, Equatable {
 
     static func read() -> [Request] {
         let fm = FileManager.default
+        // Past the wait (plus a minute) the hook has given up or was killed: nobody will read an answer, so drop it.
+        let wait = Double(((try? String(contentsOfFile: waitPath, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 300
         return ((try? fm.contentsOfDirectory(atPath: requestsPath)) ?? []).filter { $0.hasSuffix(".json") }.compactMap { name in
+            let base = requestsPath + "/" + (name as NSString).deletingPathExtension
             guard let data = fm.contents(atPath: requestsPath + "/" + name),
                   let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let id = o["id"] as? String else { return nil }
+            if Date().timeIntervalSince1970 - (o["at"] as? Double ?? 0) > wait + 60 {
+                try? fm.removeItem(atPath: base + ".json"); try? fm.removeItem(atPath: base + ".answer")
+                return nil
+            }
             let qs = (o["questions"] as? [[String: Any]] ?? []).map { q in
                 Question(question: q["question"] as? String ?? "", header: q["header"] as? String ?? "", multiSelect: q["multiSelect"] as? Bool ?? false,
                          options: (q["options"] as? [[String: Any]] ?? []).map { Option(label: $0["label"] as? String ?? "", description: $0["description"] as? String ?? "") })
@@ -365,7 +372,7 @@ final class Watch {
         source?.cancel()
         let fd = Darwin.open(path, O_EVTONLY)
         guard fd >= 0 else { return }
-        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: .main)
+        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .attrib, .delete, .rename], queue: .main)  // .attrib: emptying a file sends no .write
         s.setEventHandler { [weak self] in
             guard let self else { return }
             if !s.data.isDisjoint(with: [.delete, .rename]) { self.start() }

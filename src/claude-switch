@@ -276,6 +276,8 @@ if [ "${1:-}" = request ]; then
     *) exit 0 ;;
   esac
   mkdir -p "$REQUESTS"; id=$(date +%s)-$$; r=$REQUESTS/$id
+  # Killed mid-wait (session closed), the request must not stay in the app with nobody left to read the answer.
+  trap 'rm -f "$r.tmp" "$r.json" "$r.answer"' EXIT; trap 'exit 1' TERM INT HUP
   where=terminal; [ "${CLAUDE_CODE_ENTRYPOINT:-}" = claude-vscode ] && where=editor
   # What the change looks like, for edits: a unified diff of each replacement, or the new file's lines.
   diff=

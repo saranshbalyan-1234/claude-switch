@@ -193,6 +193,9 @@ answer dismiss; r '{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion"
 r '{"hook_event_name":"PermissionRequest","tool_name":"Edit","tool_input":{"file_path":"/x/a.ts","old_string":"a\nb","new_string":"a\nB"}}' >/dev/null; wait
 grep -qx -- '-b' "$d/diff" && grep -qx -- '+B' "$d/diff" || fail "request: edit diff"
 [ -z "$(ls "$d/requests")" ] || fail "request: leaves nothing behind"
+CLAUDE_SWITCH_ASSUME_APP=1 CLAUDE_SWITCH_REQUEST_WAIT=30 $S request <<<"$perm" >/dev/null & k=$!
+for _ in $(seq 40); do ls "$d"/requests/*.json >/dev/null 2>&1 && break; sleep 0.1; done
+kill $k; wait $k 2>/dev/null; [ -z "$(ls "$d/requests")" ] || fail "request: killed mid-wait leaves nothing behind"
 rm -f "$d/approvals"
 echo "claude-switch hooks: ALL PASS"
 
